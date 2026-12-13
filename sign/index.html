@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- The signature pad for the family assistant (docs/superpowers/specs/2026-12-13-aid-fund-requests-design.md).
+     A Telegram Mini App: static, loads only Telegram's own script, keeps nothing, and sends the
+     strokes only through Telegram (sendData) to the bot that opened it. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>חתימה</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg: #f6f7f9; --fg: #1d2329; --muted: #5b6672; --btn: #0b57d0; }
+  body { margin: 0; background: var(--bg); color: var(--fg); touch-action: none;
+         font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+  p { margin: .3rem 0 .8rem; color: var(--muted); }
+  canvas { width: 100%; height: 45vh; background: #fff; border: 2px dashed #9aa4ae; border-radius: 12px;
+           display: block; touch-action: none; }
+  .row { display: flex; gap: .6rem; margin-top: .8rem; }
+  button { flex: 1; padding: .9rem; font-size: 1.1rem; border: 0; border-radius: 10px; cursor: pointer; }
+  #save { background: var(--btn); color: #fff; }
+  #save:disabled { opacity: .4; }
+  #clear { background: #e3e6ea; color: #1d2329; }
+</style>
+</head>
+<body>
+<main>
+  <h1 style="font-size:1.3rem;margin:.2rem 0">✍️ חתימה</h1>
+  <p>חתמו כאן עם האצבע. החתימה תישמר אצל העוזר ותשמש רק לבקשות שתאשרו.</p>
+  <canvas id="pad"></canvas>
+  <div class="row"><button id="clear" type="button">נקה</button><button id="save" type="button" disabled>שמור</button></div>
+</main>
+<script>
+(() => {
+  const LIMIT = 4000;  // Telegram's sendData takes up to 4096 characters
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  const cv = document.getElementById('pad'), save = document.getElementById('save');
+  const cx = cv.getContext('2d');
+  let strokes = [], cur = null;
+  const fit = () => { const r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+    cv.width = r.width * k; cv.height = r.height * k; cx.setTransform(k, 0, 0, k, 0, 0);
+    cx.lineWidth = 2.5; cx.lineCap = 'round'; cx.lineJoin = 'round'; strokes = []; save.disabled = true; };
+  const at = e => { const r = cv.getBoundingClientRect(); return [Math.round(e.clientX - r.left), Math.round(e.clientY - r.top)]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); cur = [at(e)];
+    cx.beginPath(); cx.moveTo(...cur[0]); });
+  cv.addEventListener('pointermove', e => { if (!cur) return; const p = at(e); cur.push(p); cx.lineTo(...p); cx.stroke(); });
+  const end = () => { if (cur && cur.length > 1) strokes.push(cur); cur = null;
+    save.disabled = !strokes.some(s => s.length >= 5); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  document.getElementById('clear').onclick = () => { cx.clearRect(0, 0, cv.width, cv.height); strokes = []; save.disabled = true; };
+  const thin = (s, d) => s.filter((p, i) => i === 0 || i === s.length - 1 ||
+    Math.hypot(p[0] - s[i - 1][0], p[1] - s[i - 1][1]) >= d);
+  const encode = d => { const r = cv.getBoundingClientRect();
+    return JSON.stringify({"v": 1, "w": Math.round(r.width), "h": Math.round(r.height),
+      "s": strokes.map(s => thin(s, d).flat()).filter(s => s.length >= 4)}); };
+  save.onclick = () => {
+    let d = 2, text = encode(d);
+    while (text.length > LIMIT && d < 60) { d += 2; text = encode(d); }
+    if (text.length > LIMIT) { alert('החתימה ארוכה מדי, נסו חתימה פשוטה יותר'); return; }
+    if (tg) tg.sendData(text);
+  };
+  window.addEventListener('resize', fit); fit();
+})();
+</script>
+</body>
+</html>
